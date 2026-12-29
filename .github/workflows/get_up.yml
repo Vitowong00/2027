@@ -45,6 +45,11 @@ jobs:
           LE_API_KEY: ${{ secrets.LE_API_KEY }}
           WEATHER_MESSAGE: ${{ github.event.inputs.message }}
         run: |
+          TODAY="$(TZ=Asia/Shanghai date +%F)"
+          if [[ "${{ github.event_name }}" == "schedule" && "$TODAY" < "2027-01-01" ]]; then
+            echo "Scheduled run skipped: 2027 starts on 2027-01-01 (today is $TODAY)"
+            exit 0
+          fi
           python moning_main.py --weather ": $WEATHER_MESSAGE"
 
       - name: Push New Pic

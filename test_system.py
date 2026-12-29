@@ -117,6 +117,67 @@ def test_mengmaai_payload_and_retries():
             assert "code=unknown param=unknown" in text
 
 
+def test_telegram_photo_fallback():
+    """离线验证 Telegram 图片发送：写超时重试、URL 回退、纯文本兜底。"""
+    import tempfile
+    from unittest.mock import Mock, patch
+    import publishing_service as ps
+
+    config = Mock()
+    config.telegram = Mock(token="dummy-token", chat_id="123")
+    publisher = ps.TelegramPublisher(config)
+    bot = Mock()
+    publisher.bot = bot
+    timeout = TimeoutError("The write operation timed out")
+
+    with tempfile.NamedTemporaryFile(suffix=".jpg") as handle:
+        image_path = Path(handle.name)
+        content = ps.PublishContent(text="今天的一句诗", image_path=image_path,
+                                    image_url="https://camo.githubusercontent.com/x")
+
+        # 1. 本地图片连续写超时 → 回退 URL 发送成功
+        bot.reset_mock()
+        bot.send_photo.side_effect = [timeout, timeout, Mock(message_id=1)]
+        with patch.object(ps.time, "sleep"):
+            result = publisher.publish(content)
+        assert result.success
+        assert bot.send_photo.call_count == 3
+        assert all(c.kwargs["timeout"] == publisher.UPLOAD_TIMEOUT for c in bot.send_photo.call_args_list[:2])
+        assert bot.send_photo.call_args_list[2].kwargs["photo"] == content.image_url
+        assert bot.send_photo.call_args_list[2].kwargs["timeout"] == publisher.API_TIMEOUT
+        bot.send_message.assert_not_called()
+
+        # 2. 本地图片和 URL 都失败 → 至少发出纯文本
+        bot.reset_mock()
+        bot.send_photo.side_effect = timeout
+        bot.send_message.return_value = Mock(message_id=2)
+        with patch.object(ps.time, "sleep"):
+            result = publisher.publish(content)
+        assert result.success
+        assert bot.send_message.call_count == 1
+        assert bot.send_message.call_args.kwargs["text"] == content.text
+
+        # 3. Markdown 解析失败 → 退回纯文本重发
+        bot.reset_mock()
+        bot.send_message.side_effect = [Exception("Can't parse entities"), Mock(message_id=3)]
+        with patch.object(ps.time, "sleep"):
+            result = publisher.publish(ps.PublishContent(text="a_b_c"))
+        assert result.success
+        assert "parse_mode" not in bot.send_message.call_args.kwargs
+
+        # 4. 说明超过 1024 字符 → 截断 caption 并补发完整文字
+        bot.reset_mock()
+        bot.send_photo.side_effect = None
+        bot.send_message.side_effect = None
+        bot.send_photo.return_value = Mock(message_id=4)
+        bot.send_message.return_value = Mock(message_id=5)
+        long_text = "x" * (publisher.CAPTION_LIMIT + 10)
+        result = publisher.publish(ps.PublishContent(text=long_text, image_path=image_path))
+        assert result.success
+        assert len(bot.send_photo.call_args.kwargs["caption"]) == publisher.CAPTION_LIMIT
+        assert bot.send_message.call_args.kwargs["text"] == long_text
+
+
 def test_config_system():
     """测试配置系统"""
     print("\n=== 测试配置系统 ===")

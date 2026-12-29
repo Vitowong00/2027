@@ -168,6 +168,13 @@ class GitHubPublisher(Publisher):
 class TelegramPublisher(Publisher):
     """Telegram Bot 发布器"""
 
+    # CI runner 上传 2K 图片较慢，pyTelegramBotAPI 默认 15s 读写超时会触发 write timeout
+    UPLOAD_TIMEOUT = 120
+    API_TIMEOUT = 30
+    SEND_ATTEMPTS = 2
+    RETRY_DELAY = 3
+    CAPTION_LIMIT = 1024
+
     def __init__(self, config: MoningConfig):
         super().__init__(config)
         self.bot = None
@@ -184,6 +191,78 @@ class TelegramPublisher(Publisher):
     def get_platform_name(self) -> str:
         return "telegram"
 
+    def _build_caption(self, text: str):
+        """Telegram 图片说明最多 1024 字符，超出时截断并标记。"""
+        if len(text) <= self.CAPTION_LIMIT:
+            return text, False
+        return text[: self.CAPTION_LIMIT - 1] + "…", True
+
+    def _send_photo_from_file(self, image_path: Path, caption: str):
+        """上传本地图片，失败按次数重试（每次重新打开文件，避免文件指针耗尽）。"""
+        last_error = None
+        for attempt in range(1, self.SEND_ATTEMPTS + 1):
+            try:
+                with open(image_path, 'rb') as photo:
+                    return self.bot.send_photo(
+                        chat_id=self.config.telegram.chat_id,
+                        photo=photo,
+                        caption=caption,
+                        parse_mode='Markdown',
+                        timeout=self.UPLOAD_TIMEOUT
+                    )
+            except Exception as e:
+                last_error = e
+                logger.warning(f"Telegram photo upload attempt {attempt}/{self.SEND_ATTEMPTS} failed: {e}")
+                if attempt < self.SEND_ATTEMPTS:
+                    time.sleep(self.RETRY_DELAY)
+        raise last_error
+
+    def _send_photo_from_url(self, image_url: str, caption: str):
+        """让 Telegram 自行抓取图片 URL，失败按次数重试。"""
+        last_error = None
+        for attempt in range(1, self.SEND_ATTEMPTS + 1):
+            try:
+                return self.bot.send_photo(
+                    chat_id=self.config.telegram.chat_id,
+                    photo=image_url,
+                    caption=caption,
+                    parse_mode='Markdown',
+                    timeout=self.API_TIMEOUT
+                )
+            except Exception as e:
+                last_error = e
+                logger.warning(f"Telegram photo URL attempt {attempt}/{self.SEND_ATTEMPTS} failed: {e}")
+                if attempt < self.SEND_ATTEMPTS:
+                    time.sleep(self.RETRY_DELAY)
+        raise last_error
+
+    def _send_text(self, text: str):
+        """发送文字消息，Markdown 解析失败时退回纯文本，失败按次数重试。"""
+        last_error = None
+        for attempt in range(1, self.SEND_ATTEMPTS + 1):
+            try:
+                return self.bot.send_message(
+                    chat_id=self.config.telegram.chat_id,
+                    text=text,
+                    parse_mode='Markdown',
+                    timeout=self.API_TIMEOUT
+                )
+            except Exception as e:
+                last_error = e
+                if 'parse' in str(e).lower() or 'entit' in str(e).lower():
+                    try:
+                        return self.bot.send_message(
+                            chat_id=self.config.telegram.chat_id,
+                            text=text,
+                            timeout=self.API_TIMEOUT
+                        )
+                    except Exception as plain_error:
+                        last_error = plain_error
+                logger.warning(f"Telegram text attempt {attempt}/{self.SEND_ATTEMPTS} failed: {last_error}")
+                if attempt < self.SEND_ATTEMPTS:
+                    time.sleep(self.RETRY_DELAY)
+        raise last_error
+
     @handle_errors(component="telegram_publisher", operation="publish_to_telegram")
     @track_performance(component="publishing", operation="telegram_publish")
     def publish(self, content: PublishContent) -> PublishResult:
@@ -197,38 +276,37 @@ class TelegramPublisher(Publisher):
         try:
             start_time = time.time()
 
-            # 如果有图片，发送图片和文字
+            caption, caption_truncated = self._build_caption(content.text)
+            message = None
+            image_sent = False
+
+            # 1. 优先上传本地图片（带重试，使用更长的写超时）
             if content.image_path and content.image_path.exists():
-                with open(content.image_path, 'rb') as photo:
-                    message = self.bot.send_photo(
-                        chat_id=self.config.telegram.chat_id,
-                        photo=photo,
-                        caption=content.text,
-                        parse_mode='Markdown'
-                    )
-            elif content.image_url:
-                # 使用图片 URL
                 try:
-                    message = self.bot.send_photo(
-                        chat_id=self.config.telegram.chat_id,
-                        photo=content.image_url,
-                        caption=content.text,
-                        parse_mode='Markdown'
-                    )
+                    message = self._send_photo_from_file(content.image_path, caption)
+                    image_sent = True
                 except Exception as e:
-                    logger.warning(f"Telegram send_photo failed, fallback to text-only: {e}")
-                    message = self.bot.send_message(
-                        chat_id=self.config.telegram.chat_id,
-                        text=content.text,
-                        parse_mode='Markdown'
-                    )
-            else:
-                # 只发送文字
-                message = self.bot.send_message(
-                    chat_id=self.config.telegram.chat_id,
-                    text=content.text,
-                    parse_mode='Markdown'
-                )
+                    logger.warning(f"Telegram local photo upload failed, trying image URL: {e}")
+
+            # 2. 本地图片失败时改用图片 URL（如 GitHub camo 地址）
+            if message is None and content.image_url:
+                try:
+                    message = self._send_photo_from_url(content.image_url, caption)
+                    image_sent = True
+                except Exception as e:
+                    logger.warning(f"Telegram send_photo by URL failed, fallback to text-only: {e}")
+
+            # 3. 图片都发不出去时至少把文字发出去
+            if message is None:
+                message = self._send_text(content.text)
+                caption_truncated = False
+
+            # 图片已发出但说明被截断时，补发完整文字
+            if image_sent and caption_truncated:
+                try:
+                    self._send_text(content.text)
+                except Exception as e:
+                    logger.warning(f"Telegram follow-up text failed: {e}")
 
             duration = time.time() - start_time
 

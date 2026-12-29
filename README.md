@@ -61,6 +61,7 @@ Unsplash 图片匹配 → 静态备选图片 → 纯文字打卡
 |---|---|---|
 | `LE_API_BASE` | `https://elysia.h-e.top/v1` | le 接口地址 |
 | `FENXI_MODEL` | `deepseek-v4.1-flash-1214` | 提示词模型 |
+| `LE_TIMEOUT` | `120` | le 单次请求超时（秒） |
 | `MENGMAAI_API_BASE` | `https://mengmaai.pro/v1` | 生图接口地址（不含 `/images/generations`） |
 | `IMAGE_GENERATION_TIMEOUT` | `60` | mengmaai 单次请求超时（秒） |
 | `MAX_RETRY_ATTEMPTS` | `3` | 生图重试次数 |

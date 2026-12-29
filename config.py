@@ -74,7 +74,7 @@ class OpenAIConfig(APIConfig):
             ),
             api_key=os.environ.get("LE_API_KEY", "").strip() or None,
             model=os.environ.get("FENXI_MODEL", "").strip() or DEFAULT_FENXI_MODEL,
-            timeout=60
+            timeout=int(os.environ.get("LE_TIMEOUT", "120"))
         )
 
 

@@ -120,8 +120,7 @@ OUT_DIR/
 - [GITHUB_SECRETS_SETUP.md](GITHUB_SECRETS_SETUP.md) — Secrets 与运行配置（以这份为准）
 - [UNSPLASH_SETUP.md](UNSPLASH_SETUP.md) — Unsplash 配置
 - [DESIGN.md](DESIGN.md) — 架构设计（部分内容为历史版本）
-- [METRICS.md](METRICS.md) — 指标说明
-- [POSTMORTEM.md](POSTMORTEM.md)、[ROADMAP.md](ROADMAP.md)、[MIGRATION_GUIDE.md](MIGRATION_GUIDE.md) — 历史复盘与规划
+- [ROADMAP.md](ROADMAP.md) — 早期规划（历史文档）
 
 ## 已知事项
 

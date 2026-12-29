@@ -86,7 +86,7 @@ def test_mengmaai_payload_and_retries():
     payload = {"model": "mock-model", "prompt": "private-text", "resolution": "2k",
                "size": "2048x1536", "n": 1}
     cases = [(s, 1) for s in (400, 404, 413, 422)]
-    cases += [(s, 3) for s in (408, 409, 425, 429, 500, 503, None)]
+    cases += [(s, 3) for s in (408, 409, 425, 428, 429, 500, 503, None)]
     for status, expected in cases:
         response = Mock(status_code=status)
         response.json.return_value = {"error": {"code": "invalid_size", "param": "size",
@@ -115,6 +115,28 @@ def test_mengmaai_payload_and_retries():
             assert "status=400 category=http_error code=invalid_size param=size" in text
         if status in (404, 422):
             assert "code=unknown param=unknown" in text
+
+
+def test_sentence_api_retry():
+    """离线验证诗句接口超时重试与最终降级。"""
+    from unittest.mock import Mock, patch, call
+    import content_service as service
+
+    ok = Mock(status_code=200)
+    ok.json.return_value = {"content": "春眠不觉晓", "origin": "春晓", "author": "孟浩然"}
+
+    with patch.object(service.requests, "get", side_effect=[TimeoutError("read timed out"), ok]) as get, \
+            patch.object(service.time, "sleep") as sleep:
+        assert service.get_sentence_from_api("https://mock.invalid") == "春眠不觉晓\r\n——孟浩然《春晓》"
+    assert get.call_count == 2
+    assert all(c.kwargs["timeout"] == 20 for c in get.call_args_list)
+    assert sleep.call_args_list == [call(1)]
+
+    with patch.object(service.requests, "get", side_effect=TimeoutError("read timed out")) as get, \
+            patch.object(service.time, "sleep") as sleep:
+        assert service.get_sentence_from_api("https://mock.invalid") == ""
+    assert get.call_count == 3
+    assert [c.args[0] for c in sleep.call_args_list] == [1, 2]
 
 
 def test_telegram_photo_fallback():

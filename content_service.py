@@ -395,7 +395,7 @@ Avoid: text, characters, people, modern elements."""
             param = "unknown"
         logger.warning("Mengmaai attempt=%d status=%d category=http_error code=%s param=%s",
                        attempt, status, code, param)
-        return 400 <= status < 500 and status not in (408, 409, 425, 429)
+        return 400 <= status < 500 and status not in (408, 409, 425, 428, 429)
 
     def generate(self, request: ContentRequest) -> Optional[GeneratedContent]:
         if not self.is_available():
@@ -680,26 +680,31 @@ class ContentGenerationService:
         ]
 
 
-def get_sentence_from_api(api_url: str) -> str:
-    """从 API 获取诗句"""
-    try:
-        response = requests.get(api_url, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            content = data.get("content", "")
-            origin = data.get("origin", "")
-            author = data.get("author", "")
+def get_sentence_from_api(api_url: str, timeout: int = 20, attempts: int = 3) -> str:
+    """从 API 获取诗句（跨境链路偶发慢，带超时与重试）"""
+    for attempt in range(1, attempts + 1):
+        try:
+            response = requests.get(api_url, timeout=timeout)
+            if response.status_code == 200:
+                data = response.json()
+                content = data.get("content", "")
+                origin = data.get("origin", "")
+                author = data.get("author", "")
 
-            if content:
-                # 格式化诗句
-                if origin and author:
-                    return f"{content}\r\n——{author}《{origin}》"
-                else:
-                    return content
+                if content:
+                    # 格式化诗句
+                    if origin and author:
+                        return f"{content}\r\n——{author}《{origin}》"
+                    else:
+                        return content
 
-        logger.warning(f"Failed to get sentence from API: {response.status_code}")
-        return ""
+            logger.warning(
+                f"Failed to get sentence from API: {response.status_code} (attempt {attempt}/{attempts})"
+            )
+        except Exception as e:
+            logger.error(f"Failed to get sentence from API: {e} (attempt {attempt}/{attempts})")
 
-    except Exception as e:
-        logger.error(f"Failed to get sentence from API: {e}")
-        return ""
+        if attempt < attempts:
+            time.sleep(2 ** (attempt - 1))
+
+    return ""

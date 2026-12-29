@@ -57,6 +57,8 @@ jobs:
             TODAY="$(TZ=Asia/Shanghai date +%F)"
             # Archive only today's artwork and check-in; keep historical data untouched.
             git add --ignore-removal -- "OUT_DIR/$TODAY/" || echo "No new artwork to add"
+            # Yearly index (data/<year>.json) and author bio cache (data/authors.json).
+            git add -- "data/" || echo "No new data to add"
             # Keep runtime metrics locally, but stop versioning this growing log.
             git rm --cached --ignore-unmatch -- OUT_DIR/metrics.jsonl || true
             git commit -m "generated today pic" || echo "No changes to commit"

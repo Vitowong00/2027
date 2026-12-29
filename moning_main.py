@@ -17,6 +17,8 @@ from content_service import ContentGenerationService, ContentRequest, get_senten
 from publishing_service import PublishingService, create_checkin_content
 from error_handler import handle_errors, ErrorContext, ConfigurationError
 from metrics import init_metrics, get_metrics, track_performance
+from poetry_meta import generate_poetry_meta, parse_sentence_meta
+from daily_record import build_day_record, write_day_record, update_year_index
 
 # 配置日志
 logging.basicConfig(
@@ -76,6 +78,11 @@ class MoningApp:
                 auto_weather = raw_weather
             daily_quote = self._get_daily_quote()
 
+            # 3.5 今日赏析 / 作者小传 / 诗词地图地名（失败不影响主流程）
+            poetry_meta = generate_poetry_meta(
+                self.config, sentence, authors_cache_path=Path("data") / "authors.json"
+            )
+
             # 4. 创建发布内容
             publish_content = create_checkin_content(
                 sentence=sentence,
@@ -83,8 +90,14 @@ class MoningApp:
                 image_url=generated_content.image_url if generated_content else None,
                 weather_message=auto_weather,
                 daily_quote=daily_quote,
+                appreciation=poetry_meta.get("appreciation", ""),
+                author_bio=poetry_meta.get("author_bio", ""),
                 timezone=self.config.app.timezone
             )
+
+            # 4.5 写入每日数据（day.json + 年度索引）
+            self._write_daily_record(publish_content, sentence, generated_content,
+                                     poetry_meta, auto_weather, daily_quote)
 
             # 5. 发布内容
             if dry_run:
@@ -129,6 +142,36 @@ class MoningApp:
                 self.metrics.record_daily_checkin(False)
 
             raise
+
+    def _write_daily_record(self, publish_content, sentence: str, generated_content,
+                            poetry_meta: dict, weather: str, quote: str) -> None:
+        """写入 OUT_DIR/YYYY-MM-DD/day.json 与 data/<年份>.json（供诗词地图、画册使用）。"""
+        try:
+            timestamp = (publish_content.metadata or {}).get("timestamp", "")
+            date_str = timestamp[:10]
+            if not date_str:
+                return
+
+            parsed = parse_sentence_meta(sentence)
+            image_path = getattr(generated_content, "image_path", None) if generated_content else None
+            record = build_day_record(
+                date_str=date_str,
+                sentence=sentence,
+                created_at=timestamp,
+                author=parsed.get("author", ""),
+                title=parsed.get("title", ""),
+                image_path=image_path,
+                image_source=getattr(generated_content, "source", "") if generated_content else "",
+                prompt_source=(getattr(generated_content, "metadata", None) or {}).get("prompt_source", "")
+                if generated_content else "",
+                weather=weather,
+                quote=quote,
+                meta=poetry_meta,
+            )
+            write_day_record(self.config.app.output_dir, record)
+            update_year_index(Path("data"), record)
+        except Exception as exc:
+            logger.warning("Failed to write daily record: %s", type(exc).__name__)
 
     @handle_errors(component="moning_app", operation="get_sentence")
     def _get_daily_sentence(self) -> str:

@@ -2,7 +2,7 @@
 
 每日一句中国古典诗词，自动配图，自动打卡。
 
-每天由 GitHub Actions 跑一次：取当天诗句 → 让 AI 把诗意写成英文绘画提示词 → 生成配图 → 连同天气、每日格言一起发布到 GitHub Issue、Telegram 和本地归档。
+每天由 GitHub Actions 跑一次：取当天诗句 → 让 AI 把诗意写成英文绘画提示词 → 生成配图 → 连同今日赏析、作者小传、天气、每日格言一起发布到 GitHub Issue、Telegram 和本地归档。
 
 ## 每日流程
 
@@ -95,10 +95,15 @@ OUT_DIR/
     ├── mengmaai_*.png         # AI 生成配图（也可能是下载的 jpg/webp）
     ├── unsplash_*.jpg         # Unsplash 备用图
     ├── checkin_*.md           # 当日打卡文本
+    ├── day.json               # 当日数据（诗句、赏析、作者小传、地名、图片路径）
     └── ...
+data/
+├── <YYYY>.json                # 年度索引：每天一条记录，供诗词地图 / 画册使用
+└── authors.json               # 作者小传缓存，同一作者只生成一次
 ```
 
 - 工作流只暂存并提交**运行当天**（北京时间）日期目录下的作品，不批量带上历史图片。
+- `data/` 每天更新一次年度索引与作者缓存。
 - `OUT_DIR/metrics.jsonl` 被 `.gitignore` 忽略，工作流首次运行时会从 Git 跟踪中移除，但文件保留在运行环境。
 
 ## 模块
@@ -107,6 +112,8 @@ OUT_DIR/
 |---|---|
 | `moning_main.py` | 入口、命令行参数、每日打卡编排 |
 | `content_service.py` | 提示词生成（le）、配图生成（mengmaai）、Unsplash / 静态兜底 |
+| `poetry_meta.py` | 今日赏析、作者小传、诗词地图地名（额外一次 le 调用 + 作者缓存） |
+| `daily_record.py` | 写 `day.json` 与年度索引 `data/<YYYY>.json` |
 | `publishing_service.py` | 组装打卡内容，发布到 GitHub Issue、Telegram、本地文件 |
 | `config.py` | 环境变量与配置 |
 | `error_handler.py` | 统一异常与日志记录 |

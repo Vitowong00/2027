@@ -559,6 +559,8 @@ def create_checkin_content(
     image_url: Optional[str] = None,
     weather_message: str = "",
     daily_quote: str = "",
+    appreciation: str = "",
+    author_bio: str = "",
     timezone: str = "Asia/Shanghai"
 ) -> PublishContent:
     """创建打卡内容"""
@@ -587,10 +589,15 @@ def create_checkin_content(
         "",
         "今天的一句诗:",
         sentence,
-        "",
-        "📅 年度进度:",
-        year_progress
     ]
+
+    if appreciation:
+        message_parts.extend(["", "📖 今日赏析:", appreciation])
+
+    if author_bio:
+        message_parts.extend(["", "👤 作者:", author_bio])
+
+    message_parts.extend(["", "📅 年度进度:", year_progress])
 
     if weather_message:
         message_parts.extend(["", "🌤️ 天气信息:", weather_message])

@@ -200,6 +200,127 @@ def test_telegram_photo_fallback():
         assert bot.send_message.call_args.kwargs["text"] == long_text
 
 
+def test_poetry_meta_parse_and_cache():
+    """离线验证赏析/作者小传/地名的解析、校验与作者缓存。"""
+    import json
+    import tempfile
+    from unittest.mock import Mock, patch
+    import poetry_meta as meta_service
+
+    # 代码围栏 + 合法字段
+    raw = "```json\n" + json.dumps({
+        "appreciation": "写景抒怀，意境清幽。",
+        "author_bio": "韦应物，唐代诗人。",
+        "place": {"name": "苏州", "province": "江苏"},
+    }, ensure_ascii=False) + "\n```"
+    parsed = meta_service.parse_poetry_meta(raw)
+    assert parsed["appreciation"] == "写景抒怀，意境清幽。"
+    assert parsed["place"] == {"name": "苏州", "province": "江苏"}
+
+    # 非法 JSON / 省份不在表内 / place 为 null
+    assert meta_service.parse_poetry_meta("not json") == {}
+    assert "place" not in meta_service.parse_poetry_meta(
+        json.dumps({"appreciation": "x", "place": {"name": "姑苏", "province": "火星"}})
+    )
+    assert "place" not in meta_service.parse_poetry_meta(
+        json.dumps({"appreciation": "x", "place": None})
+    )
+
+    # 调用 le + 作者缓存
+    config = Mock()
+    config.openai = Mock(api_key="dummy-key", base_url="https://mock.invalid", model="mock-model", timeout=60)
+    completion = Mock()
+    completion.choices = [Mock(message=Mock(content=raw))]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        cache_path = Path(tmp) / "authors.json"
+        with patch.object(meta_service, "OpenAI") as client_cls:
+            client_cls.return_value.chat.completions.create.return_value = completion
+            first = meta_service.generate_poetry_meta(
+                config, "独怜幽草涧边生\r\n——韦应物《滁州西涧》", authors_cache_path=cache_path
+            )
+            assert first["author_bio"] == "韦应物，唐代诗人。"
+            assert json.loads(cache_path.read_text(encoding="utf-8"))["韦应物"] == "韦应物，唐代诗人。"
+
+            # 第二次同作者：直接复用缓存，即使模型返回了不同小传
+            other = "```json\n" + json.dumps({
+                "appreciation": "另一首。",
+                "author_bio": "不该覆盖缓存的小传",
+                "place": None,
+            }, ensure_ascii=False) + "\n```"
+            client_cls.return_value.chat.completions.create.return_value = Mock(
+                choices=[Mock(message=Mock(content=other))]
+            )
+            second = meta_service.generate_poetry_meta(
+                config, "春潮带雨晚来急\r\n——韦应物《滁州西涧》", authors_cache_path=cache_path
+            )
+            assert second["author_bio"] == "韦应物，唐代诗人。"
+
+    # 请求失败返回空字典，不抛异常
+    with patch.object(meta_service, "OpenAI", side_effect=RuntimeError("boom")):
+        assert meta_service.generate_poetry_meta(config, "诗句") == {}
+
+    # 没有 key 直接跳过
+    config.openai = Mock(api_key=None)
+    assert meta_service.generate_poetry_meta(config, "诗句") == {}
+
+
+def test_daily_record_files():
+    """离线验证 day.json 与年度索引的写入、覆盖与排序。"""
+    import json
+    import tempfile
+    from daily_record import build_day_record, write_day_record, update_year_index
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_path = Path(tmp)
+        out_dir = tmp_path / "OUT_DIR"
+        data_dir = tmp_path / "data"
+
+        def record(date_str, sentence):
+            return build_day_record(
+                date_str=date_str, sentence=sentence, created_at=f"{date_str} 10:12:00",
+                author="韦应物", title="东郊", image_path=Path(f"OUT_DIR/{date_str}/a.png"),
+                image_source="ai_generated", prompt_source="le", weather="晴", quote="格言",
+                meta={"appreciation": "赏析", "author_bio": "小传",
+                      "place": {"name": "苏州", "province": "江苏"}},
+            )
+
+        write_day_record(out_dir, record("2026-12-30", "第一首"))
+        day_json = json.loads((out_dir / "2026-12-30" / "day.json").read_text(encoding="utf-8"))
+        assert day_json["place"]["province"] == "江苏"
+        assert day_json["image"] == "OUT_DIR/2026-12-30/a.png"
+
+        update_year_index(data_dir, record("2026-12-31", "第二首"))
+        update_year_index(data_dir, record("2026-12-30", "第一首"))
+        update_year_index(data_dir, record("2026-12-30", "第一首-重跑"))
+
+        index = json.loads((data_dir / "2026.json").read_text(encoding="utf-8"))
+        assert index["year"] == 2026
+        assert [d["date"] for d in index["days"]] == ["2026-12-30", "2026-12-31"]
+        assert index["days"][0]["sentence"] == "第一首-重跑"
+
+
+def test_checkin_content_appreciation():
+    """离线验证打卡文案包含今日赏析与作者小传。"""
+    from datetime import timedelta
+    from unittest.mock import patch
+
+    with patch("publishing_service.pendulum") as clock:
+        now = clock.now.return_value
+        now.year = 2026
+        now.day_of_year = 364
+        now.format.return_value = "2026-12-30 10:12:00"
+        now.__sub__.return_value = timedelta(days=1)
+        clock.datetime.return_value.__sub__.return_value = timedelta(days=365)
+
+        content = create_checkin_content(
+            sentence="独怜幽草涧边生", appreciation="写景抒怀。", author_bio="韦应物，唐代诗人。"
+        )
+        assert "📖 今日赏析:\r\n写景抒怀。" in content.text
+        assert "👤 作者:\r\n韦应物，唐代诗人。" in content.text
+        assert content.text.index("📖 今日赏析:") < content.text.index("📅 年度进度:")
+
+
 def test_config_system():
     """测试配置系统"""
     print("\n=== 测试配置系统 ===")

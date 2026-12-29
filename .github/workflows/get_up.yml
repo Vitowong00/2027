@@ -14,6 +14,7 @@ env:
   UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   GITHUB_REPO: ${{ github.repository }}
+  GET_UP_ISSUE_NUMBER: "2"
   TG_TOKEN: ${{ secrets.TG_TOKEN }}
   TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
   TIAN_API_KEY: ${{ secrets.TIAN_API_KEY }}
@@ -45,11 +46,6 @@ jobs:
           LE_API_KEY: ${{ secrets.LE_API_KEY }}
           WEATHER_MESSAGE: ${{ github.event.inputs.message }}
         run: |
-          TODAY="$(TZ=Asia/Shanghai date +%F)"
-          if [[ "${{ github.event_name }}" == "schedule" && "$TODAY" < "2027-01-01" ]]; then
-            echo "Scheduled run skipped: 2027 starts on 2027-01-01 (today is $TODAY)"
-            exit 0
-          fi
           python moning_main.py --weather ": $WEATHER_MESSAGE"
 
       - name: Push New Pic

@@ -68,7 +68,7 @@ Unsplash 图片匹配 → 静态备选图片 → 纯文字打卡
 | `OUTPUT_DIR` | `OUT_DIR` | 输出目录 |
 | `TIMEZONE` | `Asia/Shanghai` | 打卡时区 |
 | `SENTENCE_API` | `https://v1.jinrishici.com/all` | 每日诗句接口 |
-| `GET_UP_ISSUE_NUMBER` | `1` | GitHub Issue 编号 |
+| `GET_UP_ISSUE_NUMBER` | `1` | GitHub Issue 编号（工作流里设为 `2`，即「2027早上好！」） |
 
 ## 本地运行
 

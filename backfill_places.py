@@ -9,6 +9,7 @@ import os
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -21,7 +22,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger("backfill")
 
 GITHUB_API = "https://api.github.com"
-BATCH_SIZE = 25
+BATCH_SIZE = 20
+WORKERS = int(os.environ.get("BACKFILL_WORKERS", "5"))
 BATCH_ATTEMPTS = 2
 
 BATCH_SYSTEM = """你是古典诗词编辑。下面每首诗给出编号和诗句，请判断诗中最具代表性的地名，并转换成今天的城市名与省级行政区名。
@@ -187,7 +189,6 @@ def main() -> int:
     base_url = os.environ.get("LE_API_BASE", "").strip() or "https://elysia.h-e.top/v1"
     model = os.environ.get("FENXI_MODEL", "").strip() or "deepseek-v4.1-flash-1214"
     timeout = int(os.environ.get("LE_TIMEOUT", "120"))
-    client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=0)
 
     output_dir = Path(os.environ.get("OUTPUT_DIR", "OUT_DIR"))
     data_dir = Path("data")
@@ -209,40 +210,65 @@ def main() -> int:
                if not (existing.get(date, {}).get("place"))]
     logger.info("pending place lookups=%d", len(pending))
 
+    def write_outputs(places: Dict[str, Dict[str, str]]) -> Dict[str, dict]:
+        """把当前进度写入 data/<年份>.json（每批完成后调用，支持断点续跑）。"""
+        records: Dict[str, dict] = {}
+        for date, sentence in sorted(days.items()):
+            records[date] = build_record(date, sentence, places.get(date), output_dir, existing.get(date))
+
+        # 保留 data 里已有但 issue 评论里没有的日期（例如 2026-12-30 的新记录）
+        for date, day in existing.items():
+            if date not in records:
+                records[date] = day
+
+        by_year: Dict[str, List[dict]] = {}
+        for date, record in records.items():
+            by_year.setdefault(date[:4], []).append(record)
+
+        for year, items in sorted(by_year.items()):
+            items.sort(key=lambda d: d["date"])
+            path = data_dir / f"{year}.json"
+            payload = {
+                "year": int(year),
+                "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "days": items,
+            }
+            tmp = path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            tmp.replace(path)
+        return records
+
     places: Dict[str, Dict[str, str]] = {}
-    for start in range(0, len(pending), BATCH_SIZE):
-        chunk = pending[start:start + BATCH_SIZE]
-        result = request_places(client, model, chunk)
-        places.update(result)
-        logger.info("batch %d/%d done: %d places",
-                    start // BATCH_SIZE + 1,
-                    (len(pending) + BATCH_SIZE - 1) // BATCH_SIZE,
-                    len(result))
+    chunks = [pending[i:i + BATCH_SIZE] for i in range(0, len(pending), BATCH_SIZE)]
+    logger.info("batches=%d batch_size=%d workers=%d", len(chunks), BATCH_SIZE, WORKERS)
 
-    records: Dict[str, dict] = {}
-    for date, sentence in sorted(days.items()):
-        records[date] = build_record(date, sentence, places.get(date), output_dir, existing.get(date))
+    if chunks:
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            futures = [
+                pool.submit(
+                    request_places,
+                    OpenAI(api_key=api_key, base_url=base_url, timeout=timeout, max_retries=0),
+                    model,
+                    chunk,
+                )
+                for chunk in chunks
+            ]
+            for done, future in enumerate(as_completed(futures), 1):
+                try:
+                    places.update(future.result())
+                except Exception as exc:
+                    logger.warning("batch failed: %s", type(exc).__name__)
+                if done % 3 == 0 or done == len(futures):
+                    write_outputs(places)
+                    logger.info("progress %d/%d batches, places=%d", done, len(futures), len(places))
 
-    # 保留 data 里已有但 issue 评论里没有的日期（例如 2026-12-30 的新记录）
-    for date, day in existing.items():
-        if date not in records:
-            records[date] = day
-
+    records = write_outputs(places)
     by_year: Dict[str, List[dict]] = {}
-    for date, record in records.items():
-        by_year.setdefault(date[:4], []).append(record)
-
+    for record in records.values():
+        by_year.setdefault(record["date"][:4], []).append(record)
     for year, items in sorted(by_year.items()):
-        items.sort(key=lambda d: d["date"])
-        path = data_dir / f"{year}.json"
-        payload = {
-            "year": int(year),
-            "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            "days": items,
-        }
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         with_place = sum(1 for d in items if d.get("place"))
-        logger.info("wrote %s: %d days, %d with place", path, len(items), with_place)
+        logger.info("year %s: %d days, %d with place", year, len(items), with_place)
 
     return 0
 

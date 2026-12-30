@@ -1,0 +1,13 @@
+name = "moning-get-up-dispatch"
+main = "src/index.js"
+compatibility_date = "2026-12-30"
+
+[triggers]
+# 每天 02:10 UTC = 北京时间 10:10
+crons = ["10 2 * * *"]
+
+[vars]
+GITHUB_OWNER = "Vitowong00"
+GITHUB_REPO = "2027"
+GITHUB_REF = "main"
+WORKFLOW_FILE = "get_up.yml"

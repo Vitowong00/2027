@@ -1,0 +1,11 @@
+{
+  "name": "moning-get-up-dispatch",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/worker.test.mjs",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail",
+    "dev": "wrangler dev --test-scheduled"
+  }
+}

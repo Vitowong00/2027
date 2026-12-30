@@ -34,7 +34,7 @@ Unsplash 图片匹配 → 静态备选图片 → 纯文字打卡
 
 ## 定时与手动运行
 
-- 定时：`.github/workflows/get_up.yml`，`cron: "0 01 * * *"`，即北京时间每天 09:00。
+- 定时：由 Cloudflare Worker 的 Cron Trigger 每天北京时间 10:10 调 GitHub API 的 `workflow_dispatch` 触发 `get_up.yml`（GitHub 自带 `schedule` 会延迟数小时，已弃用），部署说明见 [infra/dispatch-worker/README.md](infra/dispatch-worker/README.md)。
 - 手动：Actions → **GET UP** → **Run workflow**，选择分支即可。
 
 > 手动运行会真实调用 le 和 mengmaai（可能产生费用），并发布到已配置的平台。

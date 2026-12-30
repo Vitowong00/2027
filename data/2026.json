@@ -1,6 +1,6 @@
 {
   "year": 2026,
-  "updated_at": "2026-12-30T06:54:36",
+  "updated_at": "2026-12-30T07:23:06",
   "days": [
     {
       "date": "2026-01-01",
@@ -5572,18 +5572,18 @@
     },
     {
       "date": "2026-12-30",
-      "sentence": "乡心新岁切，天畔独潸然。\r\n——刘长卿《新年作》",
-      "created_at": "2026-12-30 14:54:36",
-      "author": "刘长卿",
-      "title": "新年作",
+      "sentence": "麦收上场绢在轴，的知输得官家足。\r\n——王建《田家行》",
+      "created_at": "2026-12-30 15:23:06",
+      "author": "王建",
+      "title": "田家行",
       "appreciation": "",
       "author_bio": "",
       "place": null,
-      "image": "OUT_DIR/2026-12-30/unsplash_1798613554_0.jpg",
-      "image_source": "api_matched",
-      "prompt_source": "",
-      "weather": "今天是2026-12-30 星期三的天气是霾，高温 8℃，低温 0℃，空气量指数150,tips:雾霾来袭，戴好口罩再出门",
-      "quote": "所有的科学都是错误先真理而生，错误在先比错误在后好。 —— 沃尔波斯"
+      "image": "OUT_DIR/2026-12-30/mengmaai_1798615265626053292.png",
+      "image_source": "ai_generated",
+      "prompt_source": "fallback",
+      "weather": ": 2",
+      "quote": "谁要是没有受到过善良的教育，没有感受过与人为善的那种欢乐，谁就不感觉到自己是真实而美好的事物的坚强勇敢的卫士，他就不可能成为集体的志同道合者。 —— 苏霍姆林斯基"
     }
   ]
 }

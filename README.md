@@ -10,7 +10,7 @@
 获取每日诗词（jinrishici，失败时用内置默认诗句）
         │
         ▼
-le · deepseek-v4.1-flash-1214
+le · deepseek-v4-1-flash-261214
 读取完整「艺术总监」系统提示词 + 当天诗句，生成英文绘画提示词
 （失败时回退到本地模板）
         │
@@ -60,7 +60,7 @@ Unsplash 图片匹配 → 静态备选图片 → 纯文字打卡
 | 变量 | 默认值 | 说明 |
 |---|---|---|
 | `LE_API_BASE` | `https://elysia.h-e.top/v1` | le 接口地址 |
-| `FENXI_MODEL` | `deepseek-v4.1-flash-1214` | 提示词模型 |
+| `FENXI_MODEL` | `deepseek-v4-1-flash-261214` | 提示词模型 |
 | `LE_TIMEOUT` | `120` | le 单次请求超时（秒） |
 | `MENGMAAI_API_BASE` | `https://mengmaai.pro/v1` | 生图接口地址（不含 `/images/generations`） |
 | `IMAGE_GENERATION_TIMEOUT` | `60` | mengmaai 单次请求超时（秒） |

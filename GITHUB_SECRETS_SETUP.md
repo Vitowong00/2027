@@ -21,7 +21,7 @@
 ### 3. 可选 Secrets
 
 #### **LE_API_KEY**（启用自适应绘图提示词）
-- **供应商**：le，使用其提供的 `deepseek-v4.1-flash-1214` 模型，不使用 DeepSeek 官方密钥。
+- **供应商**：le，使用其提供的 `deepseek-v4-1-flash-261214` 模型，不使用 DeepSeek 官方密钥。
 - **Name**: `LE_API_KEY`
 - **Secret**: 仅粘贴适用于 `https://elysia.h-e.top/v1` 的专用密钥，不加引号或 `Bearer` 前缀，点击 **Add secret**。不要将密钥写进代码、工作流或聊天。
 - 只在 `GET UP` 步骤注入。该服务接收诗句，返回英文提示词；每次配图最多请求一次 LE，完整合规英文正文原样传给 mengmaai，生图重试复用该正文。不复用旧 `OPENAI_API_KEY`。
@@ -35,7 +35,7 @@
 
 ### 4. 可选环境变量（可放在 workflow 中）
 这些不一定需要存为 Secret，代码内已有默认值，仅在需要覆盖时设置：
-- `FENXI_MODEL`（默认 `deepseek-v4.1-flash-1214`）
+- `FENXI_MODEL`（默认 `deepseek-v4-1-flash-261214`）
 - `LE_API_BASE`（默认 `https://elysia.h-e.top/v1`，只可覆盖为可信服务地址）
 - `IMAGE_GENERATION_TIMEOUT`（mengmaai 单次请求超时，默认 60 秒）
 - `UNSPLASH_TIMEOUT`

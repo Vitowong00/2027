@@ -187,7 +187,7 @@ def main() -> int:
         return 1
 
     base_url = os.environ.get("LE_API_BASE", "").strip() or "https://elysia.h-e.top/v1"
-    model = os.environ.get("FENXI_MODEL", "").strip() or "deepseek-v4.1-flash-1214"
+    model = os.environ.get("FENXI_MODEL", "").strip() or "deepseek-v4-1-flash-261214"
     timeout = int(os.environ.get("LE_TIMEOUT", "120"))
 
     output_dir = Path(os.environ.get("OUTPUT_DIR", "OUT_DIR"))

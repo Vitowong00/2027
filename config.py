@@ -9,7 +9,7 @@ from typing import Optional, List
 from pathlib import Path
 
 
-DEFAULT_FENXI_MODEL = "deepseek-v4.1-flash-1214"
+DEFAULT_FENXI_MODEL = "deepseek-v4-1-flash-261214"
 DEFAULT_LE_BASE = "https://elysia.h-e.top/v1"
 
 
